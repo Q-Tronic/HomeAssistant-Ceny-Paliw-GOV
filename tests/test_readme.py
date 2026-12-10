@@ -47,7 +47,7 @@ class ReadmeTests(unittest.TestCase):
     def test_only_last_three_releases_have_readme_sections(self) -> None:
         text = README.read_text(encoding="utf-8")
         releases = re.findall(r"^## Poprawki w v(\d+\.\d+\.\d+)$", text, re.MULTILINE)
-        self.assertEqual(releases, ["1.6.6", "1.6.5", "1.6.4"])
+        self.assertEqual(releases, ["1.6.7", "1.6.6", "1.6.5"])
 
     def test_internal_ci_details_are_not_documented_as_user_sections(self) -> None:
         text = README.read_text(encoding="utf-8")

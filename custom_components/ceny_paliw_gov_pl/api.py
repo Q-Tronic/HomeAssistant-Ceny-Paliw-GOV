@@ -201,7 +201,10 @@ _MONTH_RE = "(?:" + "|".join(re.escape(name) for name in _MONTHS) + ")"
 _PRICE_RE: Final[re.Pattern[str]] = re.compile(
     rf"benzyna\s*95\s*[-:\u2013\u2014]\s*(?P<pb95>\d+[,.]\d{{1,2}})\s*zł\s*/\s*l"
     rf".{{0,140}}?benzyna\s*98\s*[-:\u2013\u2014]\s*(?P<pb98>\d+[,.]\d{{1,2}})\s*zł\s*/\s*l"
-    rf".{{0,140}}?olej\s+napędowy\s*[-:\u2013\u2014]\s*(?P<on>\d+[,.]\d{{1,2}})\s*zł\s*/\s*l",
+    rf".{{0,140}}?olej\s+napędowy\s*[-:\u2013\u2014]\s*(?P<on>\d+[,.]\d{{1,2}})"
+    # GOV.PL (10.12.2026) omitted 'zł/l' after ON in the news teaser.
+    # Allow that variant only when the price ends a sentence, not mid-number.
+    rf"(?:\s*zł\s*/\s*l|(?=\s*[.;](?:\s|$)))",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -425,6 +428,15 @@ def _parse_news_page_diagnostics(html: str) -> _ParseDiagnostics:
         before = text[max(0, match.start() - 420) : match.start()]
         after = text[match.end() : min(len(text), match.end() + 500)]
         article_link = _nearest_article_link(parser.links, match.start())
+        # Do not combine PB95/PB98/ON values from adjacent news cards.
+        if article_link is not None and any(
+            link.end_position > article_link.end_position
+            and link.end_position <= match.end()
+            and link.href
+            and "/web/energia/" in link.href
+            for link in parser.links
+        ):
+            continue
         title_context = article_link.text if article_link is not None else before
         published_on = _publication_date(before)
         validity = _parse_validity(title_context, after, published_on)
@@ -553,7 +565,7 @@ class FuelPriceApi:
                 key=lambda item: item.published_on or date.min,
             )
             raise FuelPriceParseError(
-                "Wykryto nową publikację z cenami, której zakresu obowiązywania "
+                "Wykryto nową publikację, której cen lub zakresu obowiązywania "
                 f"nie udało się rozpoznać: {newest.title}"
             )
 

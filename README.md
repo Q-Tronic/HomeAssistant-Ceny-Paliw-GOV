@@ -6,14 +6,14 @@
 
 Niestandardowa integracja Home Assistant autorstwa **Q-Tronic**. Pobiera maksymalne detaliczne ceny paliw publikowane przez Ministerstwo Energii na gov.pl, tworzy encje dla cen dzisiejszych i jutrzejszych, prowadzi lokalną historię oraz wysyła konfigurowalne powiadomienia na telefony z aplikacją Home Assistant Companion.
 
-Aktualna wersja: **v1.6.6**.
+Aktualna wersja: **v1.6.7**.
 
 ## Spis treści
 
 - [Najważniejsze funkcje](#najważniejsze-funkcje)
+- [Poprawki w v1.6.7](#poprawki-w-v167)
 - [Poprawki w v1.6.6](#poprawki-w-v166)
 - [Poprawki w v1.6.5](#poprawki-w-v165)
-- [Poprawki w v1.6.4](#poprawki-w-v164)
 - [Tryby i bezpieczeństwo powiadomień](#tryby-i-bezpieczeństwo-powiadomień)
 - [Bezpieczna diagnostyka](#bezpieczna-diagnostyka)
 - [Dodatkowe encje i zabezpieczenia](#dodatkowe-encje-i-zabezpieczenia)
@@ -73,6 +73,16 @@ Nie opublikowano
 
 Ikony encji zmiany ceny reagują na trend. Wzrost pokazuje ikonę wzrostu, spadek ikonę spadku, brak zmiany ikonę neutralną, a brak publikacji ikonę informacyjną.
 
+## Poprawki w v1.6.7
+
+Naprawiono odczyt cen GOV.PL z publikacji z 10 grudnia 2026 r., w której
+skrócona zapowiedź nie zawierała jednostki `zł/l` przy oleju napędowym.
+Parser dopuszcza obecnie ten wariant wyłącznie wtedy, gdy podana cena kończy
+zdanie. Nadal wymaga poprawnych wartości PB95 i PB98, sprawdza datę
+obowiązywania i nie łączy cen z sąsiednich artykułów.
+
+Nie zmieniono istniejących encji, historii cen ani ustawień powiadomień.
+
 ## Poprawki w v1.6.6
 
 Integracja sprawdza dostępność skonfigurowanych usług `notify.mobile_app_*`
@@ -97,15 +107,6 @@ na jutro w sensorze numerycznym oznacza `unknown`, natomiast w opcjonalnym
 przykładzie dashboardu jest wyświetlany jako **„—”** z dopiskiem
 „Nie opublikowano”. Nie jest to nowy stan sensora — automatyzacje powinny
 nadal obsługiwać `unknown` / `unavailable`.
-
-## Poprawki w v1.6.4
-
-Poprawiono błąd `ValueError` przy tworzeniu sensorów cen PB95, PB98 i ON,
-gdy brak danych na jutro. Numeryczne sensory cen i średnich historycznych
-zwracają teraz `unknown` zamiast tekstu, kiedy nie mają wartości liczbowej.
-Status braku publikacji można nadal odczytać z atrybutów; tekstowe sensory
-zmiany ceny zachowują dotychczasowe komunikaty. Nie zmieniono identyfikatorów
-encji, ustawień telefonów ani działania powiadomień.
 
 ## Tryby i bezpieczeństwo powiadomień
 
@@ -518,6 +519,14 @@ https://www.gov.pl/web/energia/wiadomosci
 - dostęp Home Assistanta do strony gov.pl
 
 ## Rozwiązywanie problemów
+
+Jeżeli pojawia się ostrzeżenie **„Nie można odczytać cen paliw z gov.pl”**
+z komunikatem o nierozpoznanej publikacji z 11 grudnia 2026 r., sprawdź,
+czy integracja została zaktualizowana do **v1.6.7** lub nowszej.
+Publikacja GOV.PL z 10 grudnia 2026 r. zawiera skróconą zapowiedź ceny ON
+bez jednostki `zł/l`. Starszy parser odrzuca tę publikację.
+Po instalacji poprawki uruchom ponownie Home Assistant i sprawdź odświeżenie
+integracji. Nie wpisuj ceny ręcznie do sensorów liczbowych.
 
 Jeżeli integracja nie pojawia się na liście albo przy dodawaniu pokazuje `Invalid handler specified`, najpierw sprawdź wersję Home Assistant w `Ustawienia > Informacje`. Wersje starsze niż `2025.8.0` nie są wspierane.
 

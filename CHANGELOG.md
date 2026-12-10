@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.7
+
+- Naprawiono rozpoznawanie publikacji GOV.PL z 10 grudnia 2026 r., gdy zapowiedź pomija `zł/l` po cenie oleju napędowego.
+- Zachowano ścisłą kontrolę struktury cen, wymagane jednostki przy PB95 i PB98 oraz weryfikację poprawnej daty obowiązywania.
+- Dodano ochronę przed łączeniem cen z sąsiednich artykułów GOV.PL.
+- Doprecyzowano komunikat błędu niekompletnej publikacji GOV.PL.
+- Dodano testy regresyjne odczytu cen na 11 grudnia, publikacji wielodniowych i niekompletnych danych.
+
 ## 1.6.6
 
 - Opóźniono tworzenie ostrzeżeń Repairs o brakujących telefonach do zakończenia uruchamiania Home Assistanta.

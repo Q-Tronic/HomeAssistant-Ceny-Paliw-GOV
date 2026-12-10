@@ -8,3 +8,10 @@ __pycache__/
 
 # Lokalne prywatne ustalenia projektu; nigdy nie publikowac
 .private/
+
+# Archiwa robocze i dokumenty prywatne pozostaja poza repozytorium
+*.zip
+KONTEKST-PROJEKTU*.md
+INSTRUKCJE-PROJEKTU*.md
+AUDYT-v*.md
+AKTUALIZACJA-GITHUB-DESKTOP.md
