@@ -1,4 +1,4 @@
-"""Client and parser for fuel price information published on gov.pl."""
+"""Client for official fuel prices from Monitor Polski and GOV.PL."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
+import logging
 import re
 from typing import Final
 from urllib.parse import urljoin
@@ -21,6 +22,9 @@ from .const import (
     REQUEST_TIMEOUT_SECONDS,
     USER_AGENT,
 )
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class FuelPriceApiError(Exception):
@@ -519,6 +523,7 @@ def _resolve_period(periods: list[PricePeriod], target: date) -> PricePeriod | N
     return max(
         matches,
         key=lambda item: (
+            item.source_url.startswith("https://www.monitorpolski.gov.pl/"),
             item.published_on or date.min,
             item.valid_from,
             item.valid_to,
@@ -527,13 +532,13 @@ def _resolve_period(periods: list[PricePeriod], target: date) -> PricePeriod | N
 
 
 class FuelPriceApi:
-    """Fetch fuel price data from gov.pl."""
+    """Fetch legal fuel prices from Monitor Polski, with GOV.PL backup."""
 
     def __init__(self, session: aiohttp.ClientSession) -> None:
         self._session = session
 
-    async def async_fetch(self, today: date, now: datetime) -> FuelPriceData:
-        """Fetch and resolve prices for today and tomorrow."""
+    async def _fetch_gov_periods(self, today: date) -> list[PricePeriod]:
+        """Preserve the previous GOV.PL parser and its freshness safeguards."""
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
                 async with self._session.get(
@@ -560,22 +565,52 @@ class FuelPriceApi:
             and recent_cutoff <= item.published_on <= today
         ]
         if recent_rejected:
-            newest = max(
-                recent_rejected,
-                key=lambda item: item.published_on or date.min,
-            )
+            newest = max(recent_rejected, key=lambda item: item.published_on or date.min)
             raise FuelPriceParseError(
                 "Wykryto nową publikację, której cen lub zakresu obowiązywania "
                 f"nie udało się rozpoznać: {newest.title}"
             )
+        return periods
 
-        tomorrow = date.fromordinal(today.toordinal() + 1)
+    async def async_fetch(self, today: date, now: datetime) -> FuelPriceData:
+        """Prefer verified official announcements; never substitute expired data."""
+        # Import lazily to keep the parser's existing lightweight unit tests
+        # independent of PDF internals and avoid a circular module import.
+        from .monitor_polski import MonitorPolskiClient, MonitorPolskiError
+
+        official_periods: list[PricePeriod] = []
+        official_error: str | None = None
+        try:
+            official_periods = await MonitorPolskiClient(self._session).async_fetch_periods(today)
+        except (MonitorPolskiError, aiohttp.ClientError, TimeoutError) as err:
+            official_error = str(err)
+            _LOGGER.debug("Monitor Polski niedostępny: %s", err)
+
+        tomorrow = today + timedelta(days=1)
+        combined = official_periods.copy()
+        # When both target dates are covered by the bulletin, avoid querying
+        # the legacy site, which can publish later than Monitor Polski.
+        if _resolve_period(combined, today) is None or _resolve_period(combined, tomorrow) is None:
+            try:
+                combined.extend(await self._fetch_gov_periods(today))
+            except FuelPriceApiError as err:
+                if not official_periods:
+                    if official_error:
+                        kind = FuelPriceParseError if isinstance(err, FuelPriceParseError) else FuelPriceApiError
+                        raise kind(
+                            f"Monitor Polski: {official_error}; GOV.PL: {err}"
+                        ) from err
+                    raise
+                _LOGGER.debug("Źródło zapasowe GOV.PL niedostępne: %s", err)
+
+        if not combined:
+            raise FuelPriceParseError("Brak zweryfikowanych publikacji cen paliw")
         return FuelPriceData(
             today_date=today,
             tomorrow_date=tomorrow,
-            today=_resolve_period(periods, today),
-            tomorrow=_resolve_period(periods, tomorrow),
+            today=_resolve_period(combined, today),
+            tomorrow=_resolve_period(combined, tomorrow),
             fetched_at=now,
-            parsed_periods=len(periods),
-            periods=tuple(periods),
+            parsed_periods=len(combined),
+            periods=tuple(combined),
         )

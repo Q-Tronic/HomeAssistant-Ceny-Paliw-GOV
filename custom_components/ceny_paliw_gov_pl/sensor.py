@@ -457,7 +457,11 @@ class FuelPricesStatusSensor(
             "znalezione_publikacje": data.parsed_periods,
             "brakujace_cele_powiadomien": runtime.notifications.missing_enabled_targets,
             "zdarzenie_aktualizacji": EVENT_PRICES_UPDATED,
-            "zrodlo": NEWS_URL,
+            "zrodlo": (
+                (data.tomorrow or data.today).source_url
+                if data.tomorrow is not None or data.today is not None
+                else NEWS_URL
+            ),
         }
 
 
@@ -494,8 +498,10 @@ class FuelPricesLastSuccessfulFetchSensor(
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return source and last failure details."""
+        data = self.coordinator.data
+        period = (data.tomorrow or data.today) if data is not None else None
         return {
-            "zrodlo": NEWS_URL,
+            "zrodlo": period.source_url if period else NEWS_URL,
             "ostatni_blad": self.coordinator.last_error_message,
             "typ_ostatniego_bledu": self.coordinator.last_error_kind,
         }

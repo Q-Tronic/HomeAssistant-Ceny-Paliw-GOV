@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.8
+
+- Dodano podstawowe źródło cen: urzędowe obwieszczenia Ministra Energii w Monitorze Polskim, pobierane z oficjalnych plików PDF.
+- Odczytywane są wyłącznie ceny brutto (z podatkiem VAT) dla PB95, PB98 i ON, z weryfikacją daty oraz struktury dokumentu.
+- Dni obowiązywania uwzględniają weekendy, święta i przełom roku; brak nowej publikacji nie jest zastępowany nieaktualną ceną.
+- Zachowano GOV.PL jako źródło zapasowe, gdy Monitor Polski jest niedostępny lub nie zawiera danych na potrzebną datę.
+- Dodano ochronę przed błędnym PDF-em, nieprawidłową datą, niepełną publikacją i mieszaniem cen ze źródeł.
+- Dodano testy regresyjne publikacji 23 i 28 grudnia 2026 r., świąt, awarii źródeł i zgodności z wcześniejszym parserem GOV.PL.
+
 ## 1.6.7
 
 - Naprawiono rozpoznawanie publikacji GOV.PL z 10 grudnia 2026 r., gdy zapowiedź pomija `zł/l` po cenie oleju napędowego.

@@ -10,7 +10,9 @@
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/Q-Tronic/HomeAssistant-Ceny-Paliw-GOV/issues",
-  "requirements": [],
+  "requirements": [
+    "pypdf==7.4.2"
+  ],
   "single_config_entry": true,
-  "version": "1.6.7"
+  "version": "1.6.8"
 }

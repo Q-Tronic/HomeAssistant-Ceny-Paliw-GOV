@@ -4,16 +4,16 @@
   <img src="custom_components/ceny_paliw_gov_pl/brand/icon@2x.png" width="128" height="128" alt="Maksymalne Ceny Paliw GOV.PL">
 </p>
 
-Niestandardowa integracja Home Assistant autorstwa **Q-Tronic**. Pobiera maksymalne detaliczne ceny paliw publikowane przez Ministerstwo Energii na gov.pl, tworzy encje dla cen dzisiejszych i jutrzejszych, prowadzi lokalną historię oraz wysyła konfigurowalne powiadomienia na telefony z aplikacją Home Assistant Companion.
+Niestandardowa integracja Home Assistant autorstwa **Q-Tronic**. Pobiera maksymalne detaliczne ceny paliw z urzędowego Monitora Polskiego, z GOV.PL jako źródłem zapasowym, tworzy encje dla cen dzisiejszych i jutrzejszych, prowadzi lokalną historię oraz wysyła konfigurowalne powiadomienia na telefony z aplikacją Home Assistant Companion.
 
-Aktualna wersja: **v1.6.7**.
+Aktualna wersja: **v1.6.8**.
 
 ## Spis treści
 
 - [Najważniejsze funkcje](#najważniejsze-funkcje)
+- [Poprawki w v1.6.8](#poprawki-w-v168)
 - [Poprawki w v1.6.7](#poprawki-w-v167)
 - [Poprawki w v1.6.6](#poprawki-w-v166)
-- [Poprawki w v1.6.5](#poprawki-w-v165)
 - [Tryby i bezpieczeństwo powiadomień](#tryby-i-bezpieczeństwo-powiadomień)
 - [Bezpieczna diagnostyka](#bezpieczna-diagnostyka)
 - [Dodatkowe encje i zabezpieczenia](#dodatkowe-encje-i-zabezpieczenia)
@@ -73,6 +73,23 @@ Nie opublikowano
 
 Ikony encji zmiany ceny reagują na trend. Wzrost pokazuje ikonę wzrostu, spadek ikonę spadku, brak zmiany ikonę neutralną, a brak publikacji ikonę informacyjną.
 
+## Poprawki w v1.6.8
+
+Integracja odczytuje teraz **obwieszczenia Ministra Energii z Monitora Polskiego**.
+Oficjalny dokument PDF jest podstawowym źródłem cen brutto PB95, PB98 i ON.
+Skrócone zapowiedzi GOV.PL pozostają źródłem zapasowym.
+
+Daty obowiązywania są określane na podstawie dnia ogłoszenia oraz kalendarza
+weekendów i polskich świąt (także na przełomie roku). Weryfikowane są tylko
+ceny brutto oraz pełne trzy rodzaje paliwa. Niekompletne obwieszczenie nie
+zastąpi prawidłowych danych. Jeśli cena na jutro nie została ogłoszona ani
+nie mieści się w nadal obowiązującym okresie, sensor numeryczny ma stan
+`unknown`. Dotychczasowe encje, automatyzacje, historia i powiadomienia
+pozostają bez zmian.
+
+Po aktualizacji uruchom ponownie Home Assistant, aby zainstalowana została
+biblioteka `pypdf` wymagana do odczytu urzędowych dokumentów.
+
 ## Poprawki w v1.6.7
 
 Naprawiono odczyt cen GOV.PL z publikacji z 10 grudnia 2026 r., w której
@@ -93,20 +110,6 @@ zarejestrowaniu jej w HA. Gdy integracja zostanie przeładowana w już
 uruchomionym Home Assistancie, kontrola odbywa się od razu.
 Nie zmienia to ustawień telefonów, sposobów wysyłania wiadomości ani
 identyfikatorów encji.
-
-## Poprawki w v1.6.5
-
-Po lokalnej północy (00:00:01) encje natychmiast przechodzą na nową datę
-obowiązywania. Odpowiednie ceny są wybierane z już pobranych publikacji,
-również z zakresów weekendowych i świątecznych. Ceny, których zakres nie
-obejmuje nowego dnia, nie są używane ponownie. Następnie integracja od razu
-podejmuje próbę odświeżenia GOV.PL; źródłowy czas pobrania nie jest fałszowany.
-
-Istniejące identyfikatory encji oraz ich typy nie ulegają zmianie. Brak ceny
-na jutro w sensorze numerycznym oznacza `unknown`, natomiast w opcjonalnym
-przykładzie dashboardu jest wyświetlany jako **„—”** z dopiskiem
-„Nie opublikowano”. Nie jest to nowy stan sensora — automatyzacje powinny
-nadal obsługiwać `unknown` / `unavailable`.
 
 ## Tryby i bezpieczeństwo powiadomień
 
@@ -201,6 +204,9 @@ sensor.ostatnie_udane_pobranie_gov_pl
 ```
 
 Sensor pozwala łatwo rozróżnić problem z publikacją od problemu z połączeniem albo parserem.
+Nazwa i identyfikator sensora pozostają bez zmian dla zgodności z dashboardami.
+Od v1.6.8 znacznik czasu obejmuje także poprawny odczyt z Monitora Polskiego,
+a atrybut `zrodlo` wskazuje dokument wykorzystany do aktualizacji.
 
 ### Trwała ochrona przed duplikatami
 
@@ -494,7 +500,7 @@ examples/automation-event.yaml
 
 Integracja tworzy problem w sekcji Naprawy Home Assistanta, gdy:
 
-- strona GOV.PL nie daje się poprawnie sparsować
+- oba oficjalne źródła nie dają się poprawnie sparsować (Monitor Polski i GOV.PL)
 - pojawi się świeża publikacja z cenami, ale nowy format zakresu dat nie zostanie rozpoznany
 - po zakończeniu uruchamiania HA skonfigurowany i włączony telefon nie ma dostępnej usługi `notify.mobile_app_*`. Ostrzeżenie znika po zarejestrowaniu usługi
 
@@ -504,11 +510,23 @@ Parser obsługuje publikacje dla pojedynczego dnia oraz zakresy kilku dni, w tym
 
 ## Źródło danych
 
-Oficjalna strona Ministerstwa Energii:
+Podstawowe źródło: urzędowy **Monitor Polski** (obwieszczenia Ministra Energii
+w sprawie maksymalnej ceny paliw ciekłych na stacji paliw). Integracja odczytuje
+z oficjalnych dokumentów PDF wyłącznie ceny brutto, po doliczeniu podatku VAT:
+
+```text
+https://www.monitorpolski.gov.pl/MP
+```
+
+Źródło zapasowe: komunikaty Ministerstwa Energii na GOV.PL:
 
 ```text
 https://www.gov.pl/web/energia/wiadomosci
 ```
+
+Dane pobierane są z serwisów urzędowych, bez nieoficjalnego pośrednika.
+W razie braku ważnej publikacji dla konkretnego dnia sensor numeryczny
+pozostaje `unknown`. Importowanie starych cen jako nowych jest zabronione.
 
 ## Wymagania
 
@@ -516,9 +534,17 @@ https://www.gov.pl/web/energia/wiadomosci
 - Home Assistant `2026.11` lub nowszy: wbudowany **Katalog społeczności (Marketplace)** w Ustawieniach. Nie instaluj osobno HACS.
 - Home Assistant `2026.10` lub starszy (ale nie starszy niż `2025.8.0`): dotychczasowa instalacja przez HACS lub ręczna.
 - aplikacja Home Assistant Companion na telefonie, jeśli mają być używane powiadomienia mobilne
-- dostęp Home Assistanta do strony gov.pl
+- dostęp Home Assistanta do `www.monitorpolski.gov.pl` oraz `www.gov.pl`
+- możliwość instalacji biblioteki `pypdf` (automatycznie przez Home Assistant)
 
 ## Rozwiązywanie problemów
+
+Jeśli cena na jutro jest `unknown`, sprawdź najnowsze obwieszczenie w Monitorze
+Polskim. W dniu 28 grudnia 2026 r. GOV.PL nie pokazywał jeszcze cen na 29
+grudnia, choć oficjalne obwieszczenie było już dostępne. Wersja v1.6.8
+odczytuje je bezpośrednio. W przypadku braku pobrania sprawdź, czy serwer
+Home Assistanta ma dostęp do strony Monitora Polskiego i czy biblioteka
+`pypdf` została zainstalowana.
 
 Jeżeli pojawia się ostrzeżenie **„Nie można odczytać cen paliw z gov.pl”**
 z komunikatem o nierozpoznanej publikacji z 11 grudnia 2026 r., sprawdź,
