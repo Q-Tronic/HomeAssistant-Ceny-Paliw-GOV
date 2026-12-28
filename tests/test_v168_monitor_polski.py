@@ -5,6 +5,13 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+import asyncio
+from io import BytesIO
+from unittest.mock import Mock
+
+import aiohttp.web as web
+from aiohttp.test_utils import TestServer
+from pypdf import PdfWriter
 import importlib.util
 import sys
 import types
@@ -77,9 +84,9 @@ class Response:
     async def text(self):
         return self.value if isinstance(self.value, str) else self.value.decode()
 
-    async def read(self, limit):
-        assert limit == mp.MAX_PDF_BYTES + 1
-        return self.value
+    async def iter_chunked(self, size):
+        for start in range(0, len(self.value), size):
+            yield self.value[start:start + size]
 
     async def __aenter__(self):
         return self
@@ -187,6 +194,81 @@ class MonitorPolskiTests(unittest.IsolatedAsyncioTestCase):
     def test_outdated_period_must_not_appear_as_today(self):
         period = mp._parse_announcement(PDF_TEXT[1263], mp._Notice(2026, 1263, date(2026, 12, 23)))
         self.assertIsNone(api._resolve_period([period], date(2026, 12, 29)))
+
+
+class PdfDownloadTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        buffer = BytesIO()
+        writer.write(buffer)
+        self.pdf = buffer.getvalue()
+
+    async def test_real_pdf_over_chunked_http(self):
+        async def handler(request):
+            response = web.StreamResponse()
+            response.enable_chunked_encoding()
+            await response.prepare(request)
+            await response.write(self.pdf[:50])
+            await asyncio.sleep(0.03)
+            await response.write(self.pdf[50:-4])
+            await response.write(self.pdf[-4:])
+            await response.write_eof()
+            return response
+
+        app = web.Application()
+        app.router.add_get("/sample.pdf", handler)
+        async with TestServer(app) as server, mp.aiohttp.ClientSession() as session:
+            data = await mp.MonitorPolskiClient(session)._get_pdf(str(server.make_url("/sample.pdf")))
+        self.assertEqual(data, self.pdf)
+        self.assertEqual(mp._extract_pdf_text(data), "")
+
+    async def test_retry_restarts_from_zero(self):
+        session = Mock()
+        session.get.side_effect = [Response(self.pdf[:-12]), Response(self.pdf)]
+        with self.assertLogs(mp._LOGGER, "DEBUG") as logs:
+            data = await mp.MonitorPolskiClient(session)._get_pdf("sample.pdf")
+        self.assertEqual(data, self.pdf)
+        self.assertEqual(session.get.call_count, 2)
+        self.assertIn("Brak końca PDF", logs.output[0])
+
+    async def test_broken_transport_retries_once(self):
+        session = Mock()
+        session.get.side_effect = [mp.aiohttp.ClientPayloadError(), Response(self.pdf)]
+        self.assertEqual(await mp.MonitorPolskiClient(session)._get_pdf("sample.pdf"), self.pdf)
+
+    async def test_incomplete_after_retry(self):
+        session = Mock()
+        session.get.return_value = Response(self.pdf[:-15])
+        with self.assertRaisesRegex(mp.MonitorPolskiError, "Brak końca"):
+            await mp.MonitorPolskiClient(session)._get_pdf("sample.pdf")
+        self.assertEqual(session.get.call_count, 2)
+
+    async def test_size_boundary_and_invalid_header(self):
+        session = Mock()
+        client = mp.MonitorPolskiClient(session)
+        session.get.return_value = Response(self.pdf)
+        with patch.object(mp, "MAX_PDF_BYTES", len(self.pdf)):
+            self.assertEqual(await client._get_pdf("sample.pdf"), self.pdf)
+            session.get.return_value = Response(self.pdf + b" ")
+            with self.assertRaisesRegex(mp.MonitorPolskiError, "limit"):
+                await client._get_pdf("sample.pdf")
+        session.get.return_value = Response(b"<html>not a PDF</html>")
+        with self.assertRaisesRegex(mp.MonitorPolskiError, "nagłówek"):
+            await client._get_pdf("sample.pdf")
+        self.assertEqual(session.get.call_count, 3)
+
+    async def test_unreadable_pdf_uses_gov(self):
+        session = Session()
+        with patch.object(Response, "iter_chunked", self._truncated_stream):
+            result = await api.FuelPriceApi(session).async_fetch(
+                date(2026, 12, 28), datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
+            )
+        self.assertEqual(result.tomorrow.prices["pb95"], Decimal("5.80"))
+        self.assertIn(api.NEWS_URL, session.urls)
+
+    async def _truncated_stream(self, size):
+        yield self.pdf[:-15]
 
 
 if __name__ == "__main__":

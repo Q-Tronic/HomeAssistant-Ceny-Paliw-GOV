@@ -6,14 +6,14 @@
 
 Niestandardowa integracja Home Assistant autorstwa **Q-Tronic**. Pobiera maksymalne detaliczne ceny paliw z urzędowego Monitora Polskiego, z GOV.PL jako źródłem zapasowym, tworzy encje dla cen dzisiejszych i jutrzejszych, prowadzi lokalną historię oraz wysyła konfigurowalne powiadomienia na telefony z aplikacją Home Assistant Companion.
 
-Aktualna wersja: **v1.6.8**.
+Aktualna wersja: **v1.6.9**.
 
 ## Spis treści
 
 - [Najważniejsze funkcje](#najważniejsze-funkcje)
+- [Poprawki w v1.6.9](#poprawki-w-v169)
 - [Poprawki w v1.6.8](#poprawki-w-v168)
 - [Poprawki w v1.6.7](#poprawki-w-v167)
-- [Poprawki w v1.6.6](#poprawki-w-v166)
 - [Tryby i bezpieczeństwo powiadomień](#tryby-i-bezpieczeństwo-powiadomień)
 - [Bezpieczna diagnostyka](#bezpieczna-diagnostyka)
 - [Dodatkowe encje i zabezpieczenia](#dodatkowe-encje-i-zabezpieczenia)
@@ -73,6 +73,15 @@ Nie opublikowano
 
 Ikony encji zmiany ceny reagują na trend. Wzrost pokazuje ikonę wzrostu, spadek ikonę spadku, brak zmiany ikonę neutralną, a brak publikacji ikonę informacyjną.
 
+## Poprawki w v1.6.9
+
+Naprawiono pobieranie obwieszczeń z Monitora Polskiego, gdy serwer przesyła plik PDF w częściach.
+
+- Integracja pobiera cały dokument przed odczytem cen.
+- Sprawdza nagłówek, zakończenie i rozmiar pliku.
+- Po niepełnym pobraniu lub zerwaniu połączenia ponawia próbę jeden raz.
+- Logi debugowania pomagają odróżnić niepełny plik od błędu odczytu PDF.
+
 ## Poprawki w v1.6.8
 
 Integracja odczytuje teraz **obwieszczenia Ministra Energii z Monitora Polskiego**.
@@ -99,17 +108,6 @@ zdanie. Nadal wymaga poprawnych wartości PB95 i PB98, sprawdza datę
 obowiązywania i nie łączy cen z sąsiednich artykułów.
 
 Nie zmieniono istniejących encji, historii cen ani ustawień powiadomień.
-
-## Poprawki w v1.6.6
-
-Integracja sprawdza dostępność skonfigurowanych usług `notify.mobile_app_*`
-dopiero po zakończeniu startu Home Assistanta. Zapobiega to ostrzeżeniom
-Naprawy wywołanym wyłącznie kolejnością rejestracji usług podczas restartu.
-Jeśli usługa pojawi się później, ostrzeżenie jest usuwane od razu po
-zarejestrowaniu jej w HA. Gdy integracja zostanie przeładowana w już
-uruchomionym Home Assistancie, kontrola odbywa się od razu.
-Nie zmienia to ustawień telefonów, sposobów wysyłania wiadomości ani
-identyfikatorów encji.
 
 ## Tryby i bezpieczeństwo powiadomień
 

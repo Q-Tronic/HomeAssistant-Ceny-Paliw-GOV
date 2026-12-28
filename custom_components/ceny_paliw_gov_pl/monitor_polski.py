@@ -64,6 +64,10 @@ class MonitorPolskiError(Exception):
     """The official bulletin is unavailable or cannot be verified."""
 
 
+class _IncompletePDF(MonitorPolskiError):
+    """The stream ended before a complete PDF was received."""
+
+
 @dataclass(frozen=True, slots=True)
 class _Notice:
     year: int
@@ -157,7 +161,9 @@ def _extract_pdf_text(blob: bytes) -> str:
     except MonitorPolskiError:
         raise
     except Exception as err:
-        raise MonitorPolskiError("Nie można odczytać dokumentu PDF") from err
+        raise MonitorPolskiError(
+            f"Nie można odczytać dokumentu PDF ({type(err).__name__}, {len(blob)} B)"
+        ) from err
     return " ".join(unicodedata.normalize("NFKC", text).split())
 
 
@@ -216,11 +222,33 @@ class MonitorPolskiClient:
                 response.raise_for_status()
                 return await response.text()
 
+    async def _download_pdf(self, url: str) -> bytes:
+        # A short read only means the next network chunk has not arrived yet.
+        data = bytearray()
+        async with self._session.get(url, headers={"User-Agent": USER_AGENT}) as response:
+            response.raise_for_status()
+            async for chunk in response.content.iter_chunked(64 * 1024):
+                if len(data) + len(chunk) > MAX_PDF_BYTES:
+                    raise MonitorPolskiError(f"PDF przekracza limit {MAX_PDF_BYTES} B")
+                data.extend(chunk)
+        if len(data) < 5 and b"%PDF-".startswith(data):
+            raise _IncompletePDF(f"Niepełny nagłówek PDF ({len(data)} B)")
+        if not data.startswith(b"%PDF-"):
+            raise MonitorPolskiError(f"Nieprawidłowy nagłówek PDF ({len(data)} B)")
+        if not data.rstrip().endswith(b"%%EOF"):
+            raise _IncompletePDF(f"Brak końca PDF (%%EOF, {len(data)} B)")
+        return bytes(data)
+
     async def _get_pdf(self, url: str) -> bytes:
+        """Share one timeout across the original request and one retry."""
         async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
-            async with self._session.get(url, headers={"User-Agent": USER_AGENT}) as response:
-                response.raise_for_status()
-                return await response.content.read(MAX_PDF_BYTES + 1)
+            try:
+                return await self._download_pdf(url)
+            except (_IncompletePDF, aiohttp.ClientPayloadError, aiohttp.ClientConnectionError) as err:
+                reason = str(err) if isinstance(err, _IncompletePDF) else type(err).__name__
+                _LOGGER.debug("Ponawiam pobranie PDF MP (%s): %s", reason, url.rsplit("/", 1)[-1])
+                await asyncio.sleep(0.25)
+                return await self._download_pdf(url)
 
     async def async_fetch_periods(self, today: date) -> list[PricePeriod]:
         """Read official announcements; never infer prices without a valid PDF."""
@@ -262,7 +290,8 @@ class MonitorPolskiClient:
                     ):
                         break
             except (aiohttp.ClientError, TimeoutError, MonitorPolskiError) as err:
-                errors.append(f"MP {notice.year}/{notice.position}: {getattr(err, 'status', None) or err}")
+                reason = str(err) if isinstance(err, MonitorPolskiError) else type(err).__name__
+                errors.append(f"MP {notice.year}/{notice.position}: {getattr(err, 'status', None) or reason}")
 
         if errors:
             _LOGGER.debug("Problemy z odczytem MP: %s", "; ".join(errors))

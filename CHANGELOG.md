@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.9
+
+Naprawiono pobieranie obwieszczeń z Monitora Polskiego, gdy serwer przesyła plik PDF w częściach.
+
+- Integracja pobiera cały dokument przed odczytem cen.
+- Sprawdza nagłówek, zakończenie i rozmiar pliku.
+- Po niepełnym pobraniu lub zerwaniu połączenia ponawia próbę jeden raz.
+- Logi debugowania pomagają odróżnić niepełny plik od błędu odczytu PDF.
+
 ## 1.6.8
 
 - Dodano podstawowe źródło cen: urzędowe obwieszczenia Ministra Energii w Monitorze Polskim, pobierane z oficjalnych plików PDF.
